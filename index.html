@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>Viraj</title>
+  <meta name="theme-color" content="#0b0b0c">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Viraj">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="vendor/maplibre-gl.css">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <!-- SÜRÜŞ -->
+  <section id="view-ride" class="view active">
+    <div id="map"></div>
+
+    <div class="topbar">
+      <div id="gps-chip" class="chip"><span class="dot"></span><span id="gps-text">GPS bekleniyor</span></div>
+      <div id="rec-chip" class="chip rec hidden"><span class="dot"></span><span id="rec-text">KAYIT</span></div>
+    </div>
+
+    <button id="btn-recenter" class="round-btn hidden" aria-label="Ortala">
+      <svg viewBox="0 0 24 24"><path d="M12 2 4 21l8-4 8 4z" fill="currentColor"/></svg>
+    </button>
+
+    <div id="banner" class="banner hidden"></div>
+
+    <div id="hud" class="hud">
+      <div class="hud-main">
+        <div class="speed">
+          <span id="speed-val">--</span>
+          <span class="unit">km/sa</span>
+        </div>
+        <div class="lean">
+          <svg id="lean-gauge" viewBox="-110 -105 220 120" aria-hidden="true">
+            <path d="M -90 0 A 90 90 0 0 1 90 0" class="g-track"/>
+            <g id="lean-ticks"></g>
+            <path id="lean-maxL" class="g-max" d=""/>
+            <path id="lean-maxR" class="g-max" d=""/>
+            <g id="lean-needle"><line x1="0" y1="0" x2="0" y2="-82"/><circle r="7"/></g>
+          </svg>
+          <div class="lean-text"><span id="lean-val">0°</span></div>
+          <div class="lean-max">S <span id="lean-maxL-val">0</span>° · Ğ <span id="lean-maxR-val">0</span>°</div>
+        </div>
+      </div>
+      <div class="hud-stats">
+        <div><label>Mesafe</label><b id="stat-dist">0,0 km</b></div>
+        <div><label>Süre</label><b id="stat-time">0:00</b></div>
+        <div><label>Maks</label><b id="stat-max">0</b></div>
+      </div>
+      <div class="hud-actions">
+        <button id="btn-start" class="btn primary big">BAŞLAT</button>
+        <button id="btn-pause" class="btn big hidden">DURAKLAT</button>
+        <button id="btn-stop" class="btn danger big hold hidden"><span class="hold-fill"></span><span class="hold-label">BİTİR<small>basılı tut</small></span></button>
+      </div>
+    </div>
+  </section>
+
+  <!-- GEÇMİŞ -->
+  <section id="view-history" class="view page">
+    <header class="page-head"><h1>Sürüşler</h1></header>
+    <div id="history-summary" class="summary"></div>
+    <div id="history-list" class="list"></div>
+  </section>
+
+  <!-- SÜRÜŞ DETAYI -->
+  <section id="view-detail" class="view page">
+    <header class="page-head">
+      <button id="btn-back" class="btn ghost">‹ Geri</button>
+      <h1 id="detail-title">Sürüş</h1>
+    </header>
+    <div id="detail-map" class="detail-map"></div>
+    <div class="legend" id="speed-legend"></div>
+    <div id="detail-stats" class="stats-grid"></div>
+    <div class="detail-actions">
+      <button id="btn-gpx" class="btn primary">GPX Paylaş</button>
+      <button id="btn-rename" class="btn">Adlandır</button>
+      <button id="btn-delete" class="btn danger">Sil</button>
+    </div>
+  </section>
+
+  <!-- AYARLAR -->
+  <section id="view-settings" class="view page">
+    <header class="page-head"><h1>Ayarlar</h1></header>
+
+    <div class="group">
+      <h2>Ekran ve harita</h2>
+      <label class="row"><span>Ekranı açık tut</span><input type="checkbox" data-setting="keepAwake"></label>
+      <label class="row"><span>Harita yönü sürüş yönünde</span><input type="checkbox" data-setting="headingUp"></label>
+      <label class="row"><span>Hıza göre otomatik yakınlaştır</span><input type="checkbox" data-setting="autoZoom"></label>
+      <label class="row"><span>Koyu harita</span><input type="checkbox" data-setting="darkMap"></label>
+    </div>
+
+    <div class="group">
+      <h2>Yatma açısı</h2>
+      <p class="hint">Telefon gidona sabit takılı olmalı. Kalibrasyonu motor dik dururken (sehpada değil) ya da düz yolda giderken yap. Uygulama düz yolda kendini yavaşça düzeltir.</p>
+      <div class="row"><span>Sensör durumu</span><b id="motion-status">Kapalı</b></div>
+      <button id="btn-motion" class="btn wide">Sensörü etkinleştir</button>
+      <button id="btn-calibrate" class="btn wide">Kalibre et (motor dik)</button>
+      <label class="row"><span>Sol / sağ ters</span><input type="checkbox" data-setting="leanInvert"></label>
+    </div>
+
+    <div class="group">
+      <h2>Veri</h2>
+      <div class="row"><span>Kullanılan alan</span><b id="storage-info">–</b></div>
+      <div class="row"><span>Kalıcı depolama</span><b id="persist-info">–</b></div>
+    </div>
+
+    <div class="group">
+      <h2>İpuçları</h2>
+      <p class="hint">Ekran yine de kararıyorsa: iPhone Ayarlar › Ekran ve Parlaklık › Otomatik Kilit › Asla (sürüş sırasında).</p>
+      <p class="hint">Ekran kilitlenirse ya da başka uygulamaya geçersen kayıt durur. Geri döndüğünde kaldığı yerden devam eder; aradaki boşluk izde ayrı parça olarak görünür.</p>
+      <p class="hint">Uyarı: Güçlü titreşim iPhone kamerasına zarar verebilir. Titreşim sönümleyicili tutucu kullan.</p>
+      <p class="hint" id="app-version"></p>
+    </div>
+  </section>
+
+  <nav class="tabbar">
+    <button data-tab="ride" class="active">
+      <svg viewBox="0 0 24 24"><path d="M12 2 4 21l8-4 8 4z"/></svg><span>Sürüş</span>
+    </button>
+    <button data-tab="history">
+      <svg viewBox="0 0 24 24"><path d="M4 5h16v2H4zm0 6h16v2H4zm0 6h10v2H4z"/></svg><span>Geçmiş</span>
+    </button>
+    <button data-tab="settings">
+      <svg viewBox="0 0 24 24"><path d="M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm9 5v-2l-2.2-.4a7 7 0 0 0-.8-1.9l1.3-1.8-1.4-1.4-1.8 1.3a7 7 0 0 0-1.9-.8L13 3h-2l-.4 2.2a7 7 0 0 0-1.9.8L6.9 4.7 5.5 6.1l1.3 1.8a7 7 0 0 0-.8 1.9L3 11v2l2.2.4c.2.7.4 1.3.8 1.9l-1.3 1.8 1.4 1.4 1.8-1.3c.6.4 1.2.6 1.9.8L11 21h2l.4-2.2c.7-.2 1.3-.4 1.9-.8l1.8 1.3 1.4-1.4-1.3-1.8c.4-.6.6-1.2.8-1.9z"/></svg><span>Ayarlar</span>
+    </button>
+  </nav>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="vendor/maplibre-gl.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
