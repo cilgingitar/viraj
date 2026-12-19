@@ -25,6 +25,27 @@
       <div id="rec-chip" class="chip rec hidden"><span class="dot"></span><span id="rec-text">KAYIT</span></div>
     </div>
 
+    <button id="btn-search" class="searchbar">
+      <svg viewBox="0 0 24 24"><path d="M10 3a7 7 0 0 1 5.6 11.2l5 5-1.4 1.4-5-5A7 7 0 1 1 10 3zm0 2a5 5 0 1 0 0 10 5 5 0 0 0 0-10z" fill="currentColor"/></svg>
+      <span>Nereye?</span>
+    </button>
+
+    <div id="nav-banner" class="nav-banner hidden">
+      <div class="nb-row">
+        <div id="nb-icon" class="nb-icon"></div>
+        <div class="nb-main">
+          <div id="nb-dist" class="nb-dist"></div>
+          <div id="nb-text" class="nb-text"></div>
+        </div>
+        <button id="nb-close" class="nb-close" aria-label="Navigasyonu bitir">✕</button>
+      </div>
+      <div id="nb-then" class="nb-then hidden"><span>Sonra</span><span id="nb-then-icon" class="nb-then-icon"></span></div>
+    </div>
+
+    <button id="btn-mute" class="round-btn mute hidden" aria-label="Ses">
+      <svg viewBox="0 0 24 24"><path id="mute-path" d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4z" fill="currentColor"/></svg>
+    </button>
+
     <button id="btn-recenter" class="round-btn hidden" aria-label="Ortala">
       <svg viewBox="0 0 24 24"><path d="M12 2 4 21l8-4 8 4z" fill="currentColor"/></svg>
     </button>
@@ -50,9 +71,9 @@
         </div>
       </div>
       <div class="hud-stats">
-        <div><label>Mesafe</label><b id="stat-dist">0,0 km</b></div>
-        <div><label>Süre</label><b id="stat-time">0:00</b></div>
-        <div><label>Maks</label><b id="stat-max">0</b></div>
+        <div><label id="lbl-1">Mesafe</label><b id="stat-dist">0,0 km</b></div>
+        <div><label id="lbl-2">Süre</label><b id="stat-time">0:00</b></div>
+        <div><label id="lbl-3">Maks</label><b id="stat-max">0</b></div>
       </div>
       <div class="hud-actions">
         <button id="btn-start" class="btn primary big">BAŞLAT</button>
@@ -60,7 +81,35 @@
         <button id="btn-stop" class="btn danger big hold hidden"><span class="hold-fill"></span><span class="hold-label">BİTİR<small>basılı tut</small></span></button>
       </div>
     </div>
+
+    <!-- Rota önizleme -->
+    <div id="route-sheet" class="sheet hidden">
+      <div class="sheet-head">
+        <div class="sheet-title">
+          <b id="rs-name">Hedef</b>
+          <span id="rs-detail"></span>
+        </div>
+        <button id="rs-cancel" class="btn ghost">İptal</button>
+      </div>
+      <div id="rs-status" class="hint"></div>
+      <div id="rs-routes" class="route-list"></div>
+      <div class="rs-opts">
+        <label class="pill"><input type="checkbox" data-setting="highways"><span>Otoyol</span></label>
+        <label class="pill"><input type="checkbox" data-setting="tolls"><span>Ücretli yol</span></label>
+      </div>
+      <button id="rs-go" class="btn primary big wide-big" disabled>BAŞLA</button>
+    </div>
   </section>
+
+  <!-- ARAMA -->
+  <div id="search-panel" class="search-panel hidden">
+    <div class="search-head">
+      <input id="search-input" type="search" placeholder="Adres veya yer ara" autocomplete="off" enterkeyhint="search">
+      <button id="search-cancel" class="btn ghost">Vazgeç</button>
+    </div>
+    <div id="search-results" class="list"></div>
+    <p class="hint center">İpucu: Haritada bir yere basılı tutarak da hedef seçebilirsin.</p>
+  </div>
 
   <!-- GEÇMİŞ -->
   <section id="view-history" class="view page">
@@ -95,6 +144,15 @@
       <label class="row"><span>Harita yönü sürüş yönünde</span><input type="checkbox" data-setting="headingUp"></label>
       <label class="row"><span>Hıza göre otomatik yakınlaştır</span><input type="checkbox" data-setting="autoZoom"></label>
       <label class="row"><span>Koyu harita</span><input type="checkbox" data-setting="darkMap"></label>
+    </div>
+
+    <div class="group">
+      <h2>Navigasyon</h2>
+      <label class="row"><span>Sesli yönlendirme</span><input type="checkbox" data-setting="voice"></label>
+      <label class="row"><span>Navigasyonda otomatik kayıt</span><input type="checkbox" data-setting="autoRecord"></label>
+      <label class="row"><span>Otoyol kullan</span><input type="checkbox" data-setting="highways"></label>
+      <label class="row"><span>Ücretli yol kullan</span><input type="checkbox" data-setting="tolls"></label>
+      <p class="hint">Rotalar canlı trafiğe göre değil, yol tipine göre hesaplanır: trafikten kaçırmak için ara sokaklara sokmaz. Toprak/asfaltsız yollar ve site içi yollar kullanılmaz. Rota hesaplamak için internet gerekir.</p>
     </div>
 
     <div class="group">

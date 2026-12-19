@@ -1,13 +1,14 @@
 /* global maplibregl */
-import { $, $$, fmtDist, fmtDuration, fmtDate, fmtNum, kmh, settings, toast, logError } from './util.js';
+import { $, $$, fmtDist, fmtDuration, fmtDate, fmtNum, kmh, haversine, settings, toast, logError } from './util.js';
 import * as db from './db.js';
 import * as geo from './geo.js';
 import * as lean from './lean.js';
 import * as rec from './recorder.js';
 import { createMap, styleUrl, lineGeoJSON, speedSegmentsGeoJSON, boundsOf, SPEED_BANDS } from './map.js';
 import { shareGpx } from './gpx.js';
+import * as navui from './navui.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const STALE_MS = 5000;
 
 window.addEventListener('error', (e) => logError('window', e.error || e.message));
@@ -17,6 +18,8 @@ window.addEventListener('unhandledrejection', (e) => logError('promise', e.reaso
 let lastFix = null;
 let lastFixAt = 0;
 let lastHdg = 0;
+let shown = null;   // ekranda gösterilen (titreşimden arındırılmış) konum
+let camPos = null;  // kameranın takip ettiği konum {lat, lon, spd, hdg}
 let follow = true;
 let userZoomAt = 0;
 let firstFix = true;
@@ -27,6 +30,7 @@ let detailMap = null;
 
 /* ================= Harita ================= */
 const map = createMap('map');
+window.viraj = { map }; // hata ayıklama için
 
 const riderEl = document.createElement('div');
 riderEl.className = 'rider';
@@ -61,7 +65,7 @@ map.on('zoomstart', (e) => { if (e.originalEvent) userZoomAt = Date.now(); });
 function setFollow(on) {
   follow = on;
   $('#btn-recenter').classList.toggle('hidden', on);
-  if (on && lastFix) updateCamera(lastFix, false);
+  if (on && camPos) updateCamera(camPos, false);
 }
 $('#btn-recenter').addEventListener('click', () => { userZoomAt = 0; setFollow(true); });
 
@@ -84,7 +88,7 @@ function updateCamera(fix, instant) {
     easing: (t) => t,
   };
   if (settings.get('headingUp')) {
-    opts.bearing = lastHdg;
+    opts.bearing = fix.hdg ?? lastHdg;
     opts.pitch = 45;
   } else {
     opts.bearing = 0;
@@ -103,18 +107,29 @@ function onFix(fix) {
   lastFix = fix;
   lastFixAt = Date.now();
   lean.setSpeed(fix.spd ?? 0);
-  if (fix.hdg != null && (fix.spd ?? 0) > 1.5) lastHdg = fix.hdg;
+  const moving = geo.isMoving(fix, shown);
+  if (moving && fix.hdg != null) lastHdg = fix.hdg;
 
-  rider.setLngLat([fix.lon, fix.lat]).setRotation(lastHdg);
+  // Dururken GPS kaymasıyla ok titremesin: sadece hareket varsa ya da konum
+  // hata payından açıkça uzaklaştıysa ekrandaki konumu güncelle.
+  if (!shown || moving || haversine(shown, fix) > Math.max(25, fix.acc * 1.5)) shown = fix;
+
+  // Navigasyonda konumu rotaya oturt (yol üstünde düzgün akar).
+  const snap = navui.update(fix);
+  const pos = snap && moving ? snap : shown;
+  const hdg = snap && moving ? snap.hdg : lastHdg;
+  camPos = { lat: pos.lat, lon: pos.lon, spd: fix.spd, hdg };
+
+  rider.setLngLat([pos.lon, pos.lat]).setRotation(hdg);
   if (!riderAdded) { rider.addTo(map); riderAdded = true; }
   localStorage.setItem('viraj.lastPos', JSON.stringify([fix.lon, fix.lat]));
 
   updateGpsChip(fix.acc);
-  const v = kmh(fix.spd);
-  $('#speed-val').textContent = v == null ? '0' : String(Math.round(v));
+  const v = moving && fix.spd != null ? kmh(fix.spd) : 0;
+  $('#speed-val').textContent = String(Math.round(v));
 
   rec.addFix(fix, lean.getLean());
-  updateCamera(fix, firstFix);
+  updateCamera(camPos, firstFix);
   firstFix = false;
   if (!$('#banner').dataset.kind || $('#banner').dataset.kind === 'geo') hideBanner();
 }
@@ -230,7 +245,7 @@ setInterval(() => {
   const r = rec.state.ride;
   if (r) {
     const end = r.status === 'recording' ? Date.now() : r.end;
-    $('#stat-time').textContent = fmtDuration(end - r.start);
+    if (!navui.isNavigating()) $('#stat-time').textContent = fmtDuration(end - r.start);
     $('#rec-text').textContent = r.status === 'recording' ? `KAYIT ${fmtDuration(Date.now() - r.start)}` : 'DURAKLATILDI';
   }
 }, 200);
@@ -243,10 +258,14 @@ function renderRideState() {
   $('#rec-chip').classList.toggle('hidden', !r);
   $('#rec-chip').classList.toggle('paused', r?.status === 'paused');
   $('#btn-pause').textContent = r?.status === 'paused' ? 'DEVAM' : 'DURAKLAT';
+  updateLiveLine();
+  if (navui.isNavigating()) return; // alttaki kutular navigasyon bilgisini gösteriyor
+  $('#lbl-1').textContent = 'Mesafe';
+  $('#lbl-2').textContent = 'Süre';
+  $('#lbl-3').textContent = 'Maks';
   $('#stat-dist').textContent = fmtDist(r?.dist || 0);
   $('#stat-max').textContent = fmtNum(kmh(r?.maxSpd || 0));
   if (!r) $('#stat-time').textContent = '0:00';
-  updateLiveLine();
 }
 rec.onChange(renderRideState);
 
@@ -442,6 +461,9 @@ $$('[data-setting]').forEach((input) => {
   input.checked = !!settings.get(input.dataset.setting);
   input.addEventListener('change', () => settings.set(input.dataset.setting, input.checked));
 });
+window.addEventListener('settings', (e) => {
+  $$(`[data-setting="${e.detail.key}"]`).forEach((i) => { i.checked = !!e.detail.value; });
+});
 
 window.addEventListener('settings', (e) => {
   const { key } = e.detail;
@@ -503,6 +525,25 @@ document.addEventListener('pointerdown', () => updateWakeLock(), { once: true })
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js').catch((e) => logError('sw', e));
 }
+
+navui.init({
+  map,
+  getPos: () => (lastFix && Date.now() - lastFixAt < 30000
+    ? { lat: lastFix.lat, lon: lastFix.lon, acc: lastFix.acc, hdg: (lastFix.spd ?? 0) > 2 ? lastFix.hdg : null }
+    : null),
+  setFollow,
+  onModeChange: (m) => {
+    if (m === 'nav') userZoomAt = 0;
+    renderRideState();
+  },
+  onNavStart: async () => {
+    await ensureSensors();
+    if (settings.get('autoRecord') && !rec.isActive()) {
+      await rec.start();
+      toast('Navigasyon başladı · kayıt açık');
+    }
+  },
+});
 
 (async function init() {
   renderRideState();

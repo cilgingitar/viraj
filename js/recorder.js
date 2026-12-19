@@ -3,15 +3,17 @@
 //  - Aktif sürüşün kimliği localStorage'da durur; sayfa yeniden yüklenirse kayıt kaldığı yerden sürer.
 //  - 15 sn'den uzun boşluk (ekran kilidi, arama vb.) yeni bir iz parçası (segment) başlatır;
 //    boşluk boyunca mesafe uydurulmaz.
-//  - Kötü doğruluklu noktalar kayda girmez, durağan titreşim mesafeye eklenmez.
+//  - Kötü doğruluklu noktalar kayda girmez.
+//  - Dururken GPS'in sağa sola kayması mesafeye eklenmez: mesafe ardışık noktalardan değil,
+//    son "sabit nokta"dan (anchor) ölçülür ve yalnızca gerçekten hareket varken eklenir.
 
 import * as db from './db.js';
 import { haversine, logError } from './util.js';
+import { isMoving } from './geo.js';
 
 const ACTIVE_KEY = 'viraj.active';
 const GAP_MS = 15000;
 const MAX_ACC = 35;       // m, bundan kötü noktalar kaydedilmez
-const MOVE_SPEED = 1.2;   // m/s, bunun altı "duruyor"
 const MAX_SPEED = 110;    // m/s (~400 km/sa) üstü hatalı ölçüm sayılır
 
 export const state = {
@@ -23,7 +25,8 @@ const listeners = new Set();
 export const onChange = (fn) => listeners.add(fn);
 const emit = () => listeners.forEach((fn) => { try { fn(state); } catch (e) { logError('rec.listener', e); } });
 
-let last = null;
+let last = null;    // son alınan konum (boşluk tespiti için)
+let anchor = null;  // son kaydedilen nokta
 let dirty = 0;
 let lastSave = 0;
 
@@ -41,6 +44,7 @@ export async function start() {
   state.ride = ride;
   state.line = [];
   last = null;
+  anchor = null;
   emit();
 }
 
@@ -55,6 +59,7 @@ export async function restore() {
   state.ride = ride;
   state.line = pts.map((p) => [p.lon, p.lat, p.seg]);
   last = null;
+  anchor = null;
   await save();
   emit();
   return true;
@@ -72,6 +77,7 @@ export async function resume() {
   state.ride.status = 'recording';
   state.ride.seg += 1;
   last = null;
+  anchor = null;
   await save();
   emit();
 }
@@ -87,6 +93,7 @@ export async function stop() {
   state.ride = null;
   state.line = [];
   last = null;
+  anchor = null;
   emit();
   if (ride.n < 2) { await db.deleteRide(ride.id); return null; }
   return ride;
@@ -99,16 +106,21 @@ export function addFix(fix, lean) {
   if (last && fix.t <= last.t) return;
 
   const gap = last && fix.t - last.t > GAP_MS;
-  if (gap) ride.seg += 1;
+  const prev = last;
+  last = fix;
 
-  if (last && !gap) {
-    const d = haversine(last, fix);
-    const dt = (fix.t - last.t) / 1000;
-    const v = fix.spd ?? d / dt;
-    if (v > MOVE_SPEED && d / dt < MAX_SPEED) {
-      ride.dist += d;
-      ride.moving += dt * 1000;
-    }
+  if (gap) {
+    ride.seg += 1;
+    anchor = null;
+  }
+
+  if (anchor) {
+    if (!isMoving(fix, anchor)) return; // duruyor: nokta yazılmaz, mesafe eklenmez
+    const d = haversine(anchor, fix);
+    const dt = (fix.t - anchor.t) / 1000;
+    if (d / dt > MAX_SPEED) return;     // ışınlanma: hatalı ölçüm
+    ride.dist += d;
+    ride.moving += Math.min(fix.t - prev.t, GAP_MS);
   }
   if (fix.spd != null && fix.acc < 25 && fix.spd < MAX_SPEED) ride.maxSpd = Math.max(ride.maxSpd, fix.spd);
 
@@ -121,7 +133,7 @@ export function addFix(fix, lean) {
   ride.n += 1;
   ride.end = fix.t;
   state.line.push([fix.lon, fix.lat, ride.seg]);
-  last = fix;
+  anchor = fix;
 
   dirty += 1;
   if (dirty >= 10 || Date.now() - lastSave > 15000) save();

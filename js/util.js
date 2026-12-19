@@ -45,6 +45,10 @@ const DEFAULTS = {
   autoZoom: true,
   darkMap: true,
   leanInvert: false,
+  voice: true,
+  autoRecord: true,
+  highways: true,
+  tolls: true,
 };
 
 export const settings = {

@@ -2,7 +2,7 @@
 // - Uygulama dosyaları: önce ağ (güncellemeler hemen gelsin), ağ yoksa/yavaşsa önbellek.
 // - Harita karoları: önce önbellek (sürümlü URL'ler, değişmez). Gidilen yerler çevrimdışı da görünür.
 
-const VERSION = 'v0.1.0';
+const VERSION = 'v0.2.0';
 const APP_CACHE = `viraj-app-${VERSION}`;
 const TILE_CACHE = 'viraj-tiles-v1';
 const MAX_TILES = 6000;
@@ -10,6 +10,7 @@ const MAX_TILES = 6000;
 const APP_FILES = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/util.js', 'js/db.js', 'js/geo.js', 'js/lean.js', 'js/recorder.js', 'js/map.js', 'js/gpx.js',
+  'js/route.js', 'js/search.js', 'js/voice.js', 'js/nav.js', 'js/navui.js',
   'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
 ];
